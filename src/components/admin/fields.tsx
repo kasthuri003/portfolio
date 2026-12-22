@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 export const adminInputClass =
   "h-11 rounded-xl border-input bg-background px-3.5 text-base shadow-sm md:text-sm";
 export const adminTextareaClass =
-  "min-h-[92px] rounded-xl border-input bg-background px-3.5 py-3 text-base shadow-sm md:text-sm";
+  "min-h-[92px] w-full rounded-xl border-input bg-background px-3.5 py-3 text-base shadow-sm md:text-sm";
 export const adminSelectClass =
   "h-11 w-full rounded-xl border border-input bg-background px-3.5 text-base shadow-sm focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-ring md:text-sm";
 export const adminBtnPrimary =

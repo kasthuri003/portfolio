@@ -1,28 +1,11 @@
 import { Loader2, Trash2, Upload } from "lucide-react";
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 
-import { supabase } from "@/integrations/supabase/client";
-import { MEDIA_PREFIX } from "@/lib/content-schema";
+import { uploadMediaFile } from "@/lib/media-upload";
 
 import { adminBtnSecondary, Panel, TextField } from "./fields";
 
-const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
-
-const imageExtensions: Record<string, string> = {
-  "image/jpeg": "jpg",
-  "image/png": "png",
-  "image/webp": "webp",
-  "image/gif": "gif",
-  "image/avif": "avif",
-};
-
 type UploadNotice = { tone: "ok" | "error"; text: string };
-
-function uploadFileName(extension: string) {
-  const stamp = Date.now().toString(36);
-  const random = Math.random().toString(36).slice(2, 10);
-  return `${stamp}-${random}.${extension}`;
-}
 
 export function HeroImageEditor({
   photo,
@@ -43,39 +26,16 @@ export function HeroImageEditor({
   }, [photo]);
 
   const upload = async (file: File) => {
-    const extension = imageExtensions[file.type];
-    if (!extension) {
-      setNotice({ tone: "error", text: "Choose a PNG, JPG, WebP, GIF or AVIF image." });
-      return;
-    }
-    if (file.size > MAX_IMAGE_BYTES) {
-      setNotice({ tone: "error", text: "Keep the hero image under 8 MB." });
-      return;
-    }
-
     setUploading(true);
     setNotice(null);
-    const path = `hero/${uploadFileName(extension)}`;
     try {
-      const { error } = await supabase.storage.from("portfolio-media").upload(path, file, {
-        contentType: file.type,
-        upsert: false,
-      });
-      if (error) {
-        console.error("hero image not uploaded:", error.message);
-        setNotice({
-          tone: "error",
-          text: "The image couldn't be uploaded. Check your connection, the portfolio-media storage bucket and your admin access, then try again.",
-        });
+      const uploaded = await uploadMediaFile(file, "image", "hero");
+      if (!uploaded.ok) {
+        setNotice({ tone: "error", text: uploaded.error });
         return;
       }
-      onChange(`${MEDIA_PREFIX}${path}`);
+      onChange(uploaded.url);
       setNotice({ tone: "ok", text: "Hero image uploaded — press Save changes to publish it." });
-    } catch {
-      setNotice({
-        tone: "error",
-        text: "The image couldn't be uploaded. Check your connection and try again.",
-      });
     } finally {
       setUploading(false);
     }

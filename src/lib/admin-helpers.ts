@@ -1,4 +1,11 @@
 import type { ProjectGroup, ProjectGroupId, WorkCategory, WorkItem } from "./content-schema";
+import {
+  driveFileTitle,
+  driveImageUrl,
+  driveVideoUrl,
+  parseDriveLink,
+  type DriveFileInfo,
+} from "./drive";
 import { parseSocialLink } from "./social-embed";
 import type { SocialPreview } from "./social-preview";
 
@@ -95,6 +102,53 @@ export function workFromSocial({
     image: "",
     video: "",
     aspect: preview?.aspect ?? embed.aspect,
+    project,
+  };
+}
+
+export interface DriveWorkOptions {
+  url: string;
+  /** Name/type read from the public Drive page; null when the lookup failed. */
+  file: DriveFileInfo | null;
+  project: ProjectGroupId | "";
+  category: WorkCategory;
+  takenIds: Iterable<string>;
+}
+
+/**
+ * Builds a portfolio item from a Google Drive file link. Images become a cover-only
+ * piece; videos get a direct video address plus the Drive preview image as poster.
+ * Non-media files (PDFs, docs) return null. Without file details the link is still
+ * added as a video so it can be fixed up in the editor.
+ */
+export function workFromDrive({
+  url,
+  file,
+  project,
+  category,
+  takenIds,
+}: DriveWorkOptions): WorkItem | null {
+  const link = parseDriveLink(url);
+  if (!link || link.folder) return null;
+  if (file && file.kind === "other") return null;
+
+  const isImage = file?.kind === "image";
+  const fallbackTitle = isImage ? "Google Drive image" : "Google Drive video";
+  const title = cleanWorkTitle(driveFileTitle(file?.title), fallbackTitle);
+  const slug = slugify(title);
+  const base = slug.startsWith("drive-") ? slug : slug ? `drive-${slug}` : "drive-file";
+  const id = uniqueId(base, takenIds);
+
+  return {
+    id,
+    title,
+    category,
+    description: isImage ? "Google Drive image" : "Google Drive video",
+    tools: [],
+    link: url.trim(),
+    image: driveImageUrl(link.id),
+    video: isImage ? "" : driveVideoUrl(link.id),
+    aspect: "landscape",
     project,
   };
 }

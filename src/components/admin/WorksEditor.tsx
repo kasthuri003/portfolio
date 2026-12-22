@@ -2,8 +2,14 @@ import { ChevronDown, ChevronUp, Loader2, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 
 import { workCategories } from "@/data/portfolio";
-import { createEmptyWork, parseLinkLines, workFromSocial } from "@/lib/admin-helpers";
+import {
+  createEmptyWork,
+  parseLinkLines,
+  workFromDrive,
+  workFromSocial,
+} from "@/lib/admin-helpers";
 import type { ProjectGroup, ProjectGroupId, WorkCategory, WorkItem } from "@/lib/content-schema";
+import { parseDriveLink, type DriveFileInfo } from "@/lib/drive";
 import { parseSocialLink } from "@/lib/social-embed";
 import type { SocialPreview } from "@/lib/social-preview";
 
@@ -20,6 +26,7 @@ import {
   TextAreaField,
   TextField,
 } from "./fields";
+import { MediaUploadField } from "./MediaUploadField";
 
 const aspectOptions: { value: string; label: string }[] = [
   { value: "portrait", label: "Portrait (4:5)" },
@@ -128,20 +135,22 @@ function WorkFields({
       />
 
       <div className="grid gap-5 sm:grid-cols-2">
-        <TextField
+        <MediaUploadField
           id={`${base}-image`}
           label="Cover image URL"
+          kind="image"
           value={work.image}
-          placeholder="https://…"
-          hint="Optional. TikTok and Instagram links get a live cover automatically."
+          placeholder="https://… or a Google Drive file link"
+          hint="Optional. Upload an image, paste an image URL, or paste a Google Drive file link. TikTok and Instagram links get a live cover automatically."
           onChange={(value) => onChange({ image: value })}
         />
-        <TextField
+        <MediaUploadField
           id={`${base}-video`}
           label="Video file URL"
+          kind="video"
           value={work.video}
-          placeholder="https://…mp4"
-          hint="Optional. Use a direct video file instead of a social link."
+          placeholder="https://…mp4 or a Google Drive file link"
+          hint="Optional. Upload an MP4 or WebM, paste a direct video URL, or paste a Google Drive file link. Very large Drive videos may not stream — upload those instead."
           onChange={(value) => onChange({ video: value })}
         />
       </div>
@@ -195,7 +204,7 @@ export function WorksEditor({
     if (urls.length === 0) {
       setImportNotice({
         tone: "error",
-        text: "Paste at least one TikTok, Instagram or YouTube link first.",
+        text: "Paste at least one TikTok, Instagram, YouTube or Google Drive link first.",
       });
       return;
     }
@@ -205,27 +214,51 @@ export function WorksEditor({
     const taken = new Set(works.map((work) => work.id));
     const created: WorkItem[] = [];
     const failed: string[] = [];
+    let driveCount = 0;
 
     try {
       const { getSocialPreview } = await import("@/lib/social.functions");
       for (const url of urls) {
-        if (!parseSocialLink(url)) {
+        const social = parseSocialLink(url);
+        const drive = parseDriveLink(url);
+        if (!social && !drive) {
           failed.push(url);
           continue;
         }
-        let preview: SocialPreview | null = null;
-        try {
-          preview = await getSocialPreview({ data: { url } });
-        } catch {
-          preview = null;
+
+        let item: WorkItem | null = null;
+        if (social) {
+          let preview: SocialPreview | null = null;
+          try {
+            preview = await getSocialPreview({ data: { url } });
+          } catch {
+            preview = null;
+          }
+          item = workFromSocial({
+            url,
+            preview,
+            project: importProject,
+            category: importCategory,
+            takenIds: taken,
+          });
+        } else if (drive && !drive.folder) {
+          let file: DriveFileInfo | null = null;
+          try {
+            const { getDrivePreview } = await import("@/lib/drive.functions");
+            file = await getDrivePreview({ data: { url } });
+          } catch {
+            file = null;
+          }
+          item = workFromDrive({
+            url,
+            file,
+            project: importProject,
+            category: importCategory,
+            takenIds: taken,
+          });
+          if (item) driveCount += 1;
         }
-        const item = workFromSocial({
-          url,
-          preview,
-          project: importProject,
-          category: importCategory,
-          takenIds: taken,
-        });
+
         if (!item) {
           failed.push(url);
           continue;
@@ -258,9 +291,14 @@ export function WorksEditor({
         `Added ${created.length} item${created.length === 1 ? "" : "s"} to ${destination}. Review the details below, then press Save changes to publish.`,
       );
     }
+    if (driveCount > 0) {
+      parts.push(
+        "For Google Drive files, make sure each file is shared with “Anyone with the link” so visitors can load it.",
+      );
+    }
     if (failed.length > 0) {
       parts.push(
-        `Couldn't add ${failed.length} link${failed.length === 1 ? "" : "s"}: ${failed.join(", ")}. Only TikTok, Instagram and YouTube links are supported.`,
+        `Couldn't add ${failed.length} link${failed.length === 1 ? "" : "s"}: ${failed.join(", ")}. Use TikTok, Instagram or YouTube links, or Google Drive links to a single image or video file (folders, PDFs and docs aren't supported).`,
       );
     }
     setImportNotice({ tone: failed.length === 0 ? "ok" : "mixed", text: parts.join(" ") });
@@ -296,8 +334,8 @@ export function WorksEditor({
   return (
     <div className="space-y-6">
       <Panel
-        title="Add videos from TikTok or Instagram"
-        description="Paste one or more links from TikTok, Instagram or YouTube. We'll fetch the title, creator and cover, and add each one as a portfolio item in the project you choose."
+        title="Add projects from TikTok, Instagram, YouTube or Google Drive"
+        description="Paste one or more links. We'll fetch the title, creator and cover where possible and add each one as a portfolio item in the project you choose. Google Drive files must be shared with “Anyone with the link”."
       >
         <div className="grid gap-5 sm:grid-cols-2">
           <SelectField
@@ -327,7 +365,7 @@ export function WorksEditor({
         <Field
           label="Video links"
           htmlFor="import-links"
-          hint="One link per line. Short TikTok share links (vm.tiktok.com or vt.tiktok.com) work too."
+          hint="One link per line. TikTok, Instagram, YouTube and Google Drive file links work. Short TikTok share links (vm.tiktok.com or vt.tiktok.com) work too."
         >
           <textarea
             id="import-links"
@@ -335,7 +373,7 @@ export function WorksEditor({
             value={importLinks}
             onChange={(event) => setImportLinks(event.target.value)}
             placeholder={
-              "https://www.tiktok.com/@creator/video/…\nhttps://www.instagram.com/reel/…"
+              "https://www.tiktok.com/@creator/video/…\nhttps://www.instagram.com/reel/…\nhttps://drive.google.com/file/d/…/view"
             }
             className={adminTextareaClass}
           />
