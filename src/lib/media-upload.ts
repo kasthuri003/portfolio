@@ -1,10 +1,10 @@
 import { supabase } from "@/integrations/supabase/client";
 import { MEDIA_PREFIX } from "@/lib/content-schema";
 
-/** Admin uploads (hero image, work covers and work videos) all live in this bucket. */
+/** Admin uploads (hero image, CV, work covers and work videos) all live in this bucket. */
 export const MEDIA_BUCKET = "portfolio-media";
 
-export type MediaKind = "image" | "video";
+export type MediaKind = "image" | "video" | "pdf";
 
 const imageExtensions: Record<string, string> = {
   "image/jpeg": "jpg",
@@ -19,8 +19,25 @@ const videoExtensions: Record<string, string> = {
   "video/webm": "webm",
 };
 
+const pdfExtensions: Record<string, string> = {
+  "application/pdf": "pdf",
+};
+
+const extensionsByKind: Record<MediaKind, Record<string, string>> = {
+  image: imageExtensions,
+  video: videoExtensions,
+  pdf: pdfExtensions,
+};
+
 export const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 export const MAX_VIDEO_BYTES = 100 * 1024 * 1024;
+export const MAX_PDF_BYTES = 10 * 1024 * 1024;
+
+const maxBytesByKind: Record<MediaKind, number> = {
+  image: MAX_IMAGE_BYTES,
+  video: MAX_VIDEO_BYTES,
+  pdf: MAX_PDF_BYTES,
+};
 
 const messages: Record<MediaKind, { type: string; size: string; failed: string; threw: string }> = {
   image: {
@@ -37,6 +54,13 @@ const messages: Record<MediaKind, { type: string; size: string; failed: string; 
       "The video couldn't be uploaded. Check your connection, the portfolio-media storage bucket (and its file size limit) and your admin access, then try again.",
     threw: "The video couldn't be uploaded. Check your connection and try again.",
   },
+  pdf: {
+    type: "Choose a PDF file.",
+    size: "Keep the PDF under 10 MB.",
+    failed:
+      "The file couldn't be uploaded. Check your connection, the portfolio-media storage bucket and your admin access, then try again.",
+    threw: "The file couldn't be uploaded. Check your connection and try again.",
+  },
 };
 
 /** File names must match the media route: lowercase letters, digits, hyphens and one extension. */
@@ -49,19 +73,17 @@ export function mediaFileName(extension: string) {
 export type MediaUploadResult = { ok: true; url: string } | { ok: false; error: string };
 
 /**
- * Uploads a cover image or video to the public portfolio-media bucket and returns
- * the site path (`/api/public/media/<folder>/<file>`) to store in the portfolio content.
+ * Uploads a hero/cover image, work video or CV PDF to the public portfolio-media bucket
+ * and returns the site path (`/api/public/media/<folder>/<file>`) to store in the content.
  */
 export async function uploadMediaFile(
   file: File,
   kind: MediaKind,
   folder = "works",
 ): Promise<MediaUploadResult> {
-  const extensions = kind === "image" ? imageExtensions : videoExtensions;
-  const extension = extensions[file.type];
+  const extension = extensionsByKind[kind][file.type];
   if (!extension) return { ok: false, error: messages[kind].type };
-  const limit = kind === "image" ? MAX_IMAGE_BYTES : MAX_VIDEO_BYTES;
-  if (file.size > limit) return { ok: false, error: messages[kind].size };
+  if (file.size > maxBytesByKind[kind]) return { ok: false, error: messages[kind].size };
 
   const path = `${folder}/${mediaFileName(extension)}`;
   try {

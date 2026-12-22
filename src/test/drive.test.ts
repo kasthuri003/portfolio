@@ -8,6 +8,7 @@ import {
   driveImageUrl,
   driveKindFromFileName,
   driveVideoUrl,
+  isDirectDriveUrl,
   parseDriveLink,
   parseDrivePage,
   resolveDriveMediaUrl,
@@ -59,6 +60,14 @@ describe("Google Drive link helpers", () => {
     expect(resolveDriveMediaUrl(folder, "video")).toBe(folder);
     expect(driveImageUrl(FILE_ID)).toContain(FILE_ID);
     expect(driveVideoUrl(FILE_ID)).toContain(FILE_ID);
+
+    // PDFs use the direct download address, and direct addresses are left alone.
+    expect(resolveDriveMediaUrl(share, "pdf")).toBe(driveVideoUrl(FILE_ID));
+    expect(resolveDriveMediaUrl(driveVideoUrl(FILE_ID), "video")).toBe(driveVideoUrl(FILE_ID));
+    expect(resolveDriveMediaUrl(driveImageUrl(FILE_ID), "image")).toBe(driveImageUrl(FILE_ID));
+    expect(isDirectDriveUrl(driveVideoUrl(FILE_ID))).toBe(true);
+    expect(isDirectDriveUrl(driveImageUrl(FILE_ID))).toBe(true);
+    expect(isDirectDriveUrl(share)).toBe(false);
   });
 
   it("reads the file name and mime type from a public Drive page", () => {

@@ -1,7 +1,8 @@
 /** Helpers for adding Google Drive files as portfolio media. Browser and server safe. */
 
-export type DriveMediaKind = "image" | "video";
-export type DriveFileKind = DriveMediaKind | "other";
+/** Media fields Google Drive links can be converted for (PDFs use the download address). */
+export type DriveMediaKind = "image" | "video" | "pdf";
+export type DriveFileKind = "image" | "video" | "other";
 
 export interface DriveLink {
   id: string;
@@ -50,14 +51,37 @@ export function driveImageUrl(id: string): string {
   return `https://lh3.googleusercontent.com/d/${encodeURIComponent(id)}=w1600`;
 }
 
-/** Direct download address for a public Drive video file. */
+/** Direct download address for a public Drive video or PDF file. */
 export function driveVideoUrl(id: string): string {
   return `https://drive.google.com/uc?export=download&id=${encodeURIComponent(id)}`;
 }
 
-/** Turns a pasted Drive file link into a direct address; other links are returned trimmed. */
+/** True when an address is already the direct form generated above, so it needs no conversion. */
+export function isDirectDriveUrl(raw: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(raw.trim());
+  } catch {
+    return false;
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") return false;
+  const host = url.hostname.toLowerCase();
+  if (host === "drive.usercontent.google.com") return url.pathname.startsWith("/download");
+  if (/^lh\d+\.googleusercontent\.com$/.test(host)) {
+    return /^\/d\/[A-Za-z0-9_-]+/.test(url.pathname);
+  }
+  if (host !== "drive.google.com") return false;
+  if (url.pathname.startsWith("/uc") && url.searchParams.get("export") === "download") return true;
+  return url.pathname.startsWith("/thumbnail") && Boolean(url.searchParams.get("id"));
+}
+
+/**
+ * Turns a pasted Drive file link into a direct address; other links are returned trimmed.
+ * Images become a direct image address; videos and PDFs become a direct download address.
+ */
 export function resolveDriveMediaUrl(raw: string, kind: DriveMediaKind): string {
   const value = raw.trim();
+  if (isDirectDriveUrl(value)) return value;
   const link = parseDriveLink(value);
   if (!link || link.folder) return value;
   return kind === "image" ? driveImageUrl(link.id) : driveVideoUrl(link.id);

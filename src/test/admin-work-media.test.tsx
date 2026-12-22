@@ -174,6 +174,7 @@ describe("Admin work media fields", () => {
     await waitFor(() =>
       expect(videoField.value).toBe(`https://drive.google.com/uc?export=download&id=${VIDEO_ID}`),
     );
+    expect(screen.queryByText(/Google Drive link detected/i)).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));

@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import {
   driveImageUrl,
   driveVideoUrl,
+  isDirectDriveUrl,
   parseDriveLink,
   resolveDriveMediaUrl,
   type DriveMediaKind,
@@ -39,6 +40,15 @@ const copy = {
     remove: "Remove video",
     done: "Video uploaded — press Save changes to publish it.",
     cleared: "Video removed — press Save changes to update the site.",
+  },
+  pdf: {
+    accept: "application/pdf",
+    choose: "Choose CV file",
+    upload: "Upload CV (PDF)",
+    replace: "Replace CV",
+    remove: "Remove CV",
+    done: "CV uploaded — press Save changes to publish it.",
+    cleared: "CV removed — press Save changes to update the site.",
   },
 } as const;
 
@@ -110,6 +120,7 @@ export function MediaUploadField({
   };
 
   const convert = (raw: string): boolean => {
+    if (isDirectDriveUrl(raw)) return false;
     const link = parseDriveLink(raw);
     if (!link) return false;
     if (link.folder) {
@@ -128,17 +139,17 @@ export function MediaUploadField({
 
   const onBlur = () => {
     const raw = value.trim();
-    if (!raw) return;
+    if (!raw || isDirectDriveUrl(raw)) return;
     const link = parseDriveLink(raw);
-    if (!link || link.folder) {
-      if (link?.folder) convert(raw);
+    if (!link) return;
+    if (link.folder) {
+      convert(raw);
       return;
     }
-    const converted = resolveDriveMediaUrl(raw, kind);
-    if (converted !== value) convert(raw);
+    if (resolveDriveMediaUrl(raw, kind) !== value) convert(raw);
   };
 
-  const pendingDrive = value ? parseDriveLink(value) : null;
+  const pendingDrive = value && !isDirectDriveUrl(value) ? parseDriveLink(value) : null;
   const driveHint = pendingDrive?.folder
     ? driveFolderMessage
     : pendingDrive

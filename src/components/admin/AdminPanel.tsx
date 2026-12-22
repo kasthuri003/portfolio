@@ -19,6 +19,7 @@ import {
 } from "./fields";
 import { ContactMessagesPanel } from "./ContactMessagesPanel";
 import { HeroImageEditor } from "./HeroImageEditor";
+import { MediaUploadField } from "./MediaUploadField";
 import { ProjectsEditor } from "./ProjectsEditor";
 import { WorksEditor } from "./WorksEditor";
 
@@ -252,12 +253,15 @@ export function AdminPanel({ initial, email, onSignOut }: AdminPanelProps) {
                 value={draft.personal.intro}
                 onChange={(value) => update((next) => void (next.personal.intro = value))}
               />
-              <TextField
+              <MediaUploadField
                 id="personal-cv"
                 label="CV URL (PDF)"
+                kind="pdf"
+                folder="cv"
                 value={draft.personal.cvUrl}
+                placeholder="/api/public/media/cv/…, https://… or a Google Drive file link"
+                hint="Upload a PDF from your device, paste a PDF link, or paste a Google Drive file link. The Download CV button appears once this is set."
                 onChange={(value) => update((next) => void (next.personal.cvUrl = value))}
-                hint="The Download CV button appears once this is set."
               />
             </Panel>
           </TabsContent>
